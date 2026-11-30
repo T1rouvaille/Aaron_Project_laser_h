@@ -308,7 +308,7 @@ static void imu_calib_posture_task(void)
                 laser_was_connected_reset(2);
                 wdt_feed();
                 set_laser1_200k_intensity(LASER_IDLE_DUTY, TIMER_PIN);
-                set_laser2_200k_intensity(LASER_DEFAULT_DUTY, TIMER_PIN);
+                set_laser2_200k_intensity(LASER_DEFAULT_DUTY_H, TIMER_PIN);
                 set_laser3_200k_intensity(LASER_IDLE_DUTY, GPT_IO_PIN_GTIOCA);
 
                 imu_offset[0] = calib_trimmed_mean(g_calib_buf_x);

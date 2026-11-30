@@ -107,7 +107,7 @@ extern volatile int reference_voltage2;
 
 /* ===== duty ===== */
 uint32_t duty00  = 60;
-uint32_t duty11 = 60;
+uint32_t duty11 = LASER_DEFAULT_DUTY_H;
 uint32_t duty22 = 60;
 
 volatile bool adc_sample_request = false;  // 采样请求标志
@@ -148,12 +148,12 @@ void GPT9_CALLBACK(timer_callback_args_t *p_args)
             g_calib_laser_on = !g_calib_laser_on;
             if (g_calib_laser_on)
             {
-                /* 亮相位: 8.47kHz=100%, 200kHz duty=60 */
+                /* 亮相位: 8.47kHz=100%, 200kHz duty=48(10%) */
                 set_laser1_8470_intensity(6500, GPT_IO_PIN_GTIOCA);
                 set_laser2_8470_intensity(6500, TIMER_PIN);
                 set_laser3_8470_intensity(6500, GPT_IO_PIN_GTIOCA);
                 set_laser1_200k_intensity(LASER_IDLE_DUTY, TIMER_PIN);
-                set_laser2_200k_intensity(LASER_DEFAULT_DUTY, TIMER_PIN);
+                set_laser2_200k_intensity(LASER_DEFAULT_DUTY_H, TIMER_PIN);
                 set_laser3_200k_intensity(LASER_IDLE_DUTY, GPT_IO_PIN_GTIOCA);
             }
             else
@@ -452,7 +452,7 @@ static void peak_update_current(int32_t iH, int32_t iV1, int32_t iV2)
 {
     bool changed = false;
 
-    /* 瞬时电流: 10mA 死区, 每 48ms 采样阶段调用 */
+    /* 平均电流峰值: 10mA 死区, 每 240ms 调光阶段调用 */
     if (iH  > g_peak.max_current_ma[0] + 10) { g_peak.max_current_ma[0] = iH;  changed = true; }
     if (iV1 > g_peak.max_current_ma[1] + 10) { g_peak.max_current_ma[1] = iV1; changed = true; }
     if (iV2 > g_peak.max_current_ma[2] + 10) { g_peak.max_current_ma[2] = iV2; changed = true; }
@@ -494,12 +494,6 @@ void laser_main_loop_task(void)
         pd_samples2[sample_index]  = (uint16_t)((pd_raw2  * 3300U) / 4095U);
         ld1_samples2[sample_index] = (uint16_t)((ld1_raw2 * 3300U) / 4095U);
         ld2_samples2[sample_index] = (uint16_t)((ld2_raw2 * 3300U) / 4095U);
-
-        /* 瞬时电流峰值: 每 48ms 采样一次即比, 不等 240ms 平均 */
-        int32_t i_v2 = (abs((int32_t)ld1_samples[sample_index]  - (int32_t)ld2_samples[sample_index])  * CURRENT_SENSE_GAIN_X1000) / 1000;
-        int32_t i_h  = (abs((int32_t)ld1_samples1[sample_index] - (int32_t)ld2_samples1[sample_index]) * CURRENT_SENSE_GAIN_X1000) / 1000;
-        int32_t i_v1 = (abs((int32_t)ld1_samples2[sample_index] - (int32_t)ld2_samples2[sample_index]) * CURRENT_SENSE_GAIN_X1000) / 1000;
-        peak_update_current(i_h, i_v1, i_v2);
 
         sample_index++;
         if (sample_index >= SAMPLE_COUNT)
@@ -663,6 +657,10 @@ void laser_main_loop_task(void)
 
         /* 每轮调光后更新占空比峰值 (突破才落盘) */
         peak_update_duty();
+
+        /* 电流峰值: 改用 240ms 平均电流 (g_current_mA), 抗 PWM 开关噪声。
+         * 原 48ms 瞬时值会被 LD 采样点的开关噪声污染, 产生 3.7A 之类的假峰值。 */
+        peak_update_current(g_current_mA[0], g_current_mA[1], g_current_mA[2]);
     }
 
     /* 低温保护已由 ISR 预缩放 + laser_adjust_duty 的 lt_scale_duty 覆盖,

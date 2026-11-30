@@ -105,7 +105,8 @@
 #define GPT_PIN                 BSP_IO_PORT_02_PIN_12
 #define MAX_INTENSITY           (100U)      /* 最大亮度百分比 */
 #define MAX_DUTY_CYCLE          (1000U)     /* PWM 最大占空比 raw count */
-#define LASER_DEFAULT_DUTY      (60U)       /* 激光默认 duty (开启时) */
+#define LASER_DEFAULT_DUTY      (60U)       /* V1/V2 默认 duty (开启时) */
+#define LASER_DEFAULT_DUTY_H    (48U)       /* H(SIDE) 默认 duty 10% (防烧管下调) */
 #define LASER_IDLE_DUTY         (20U)       /* 激光空闲 duty (关闭时载波维持) */
 #define LASER_CHANNEL_COUNT     (3U)        /* 激光通道数 */
 
@@ -212,8 +213,8 @@
 #define IMU_Z_OFFSET_COMP       (0)
 
 /** 角度阈值 (加速度计原始值) */
-#define LIMIT_3_8_DEG           (1070)      /* 3.8° 阈值 */
-#define LIMIT_4_DEG             (1145)      /* 4.0° 阈值 */
+#define LIMIT_3_8_DEG           (1064)      /* 3.8° 阈值 */
+#define LIMIT_4_DEG             (1129)      /* 4.0° 阈值 */
 #define LIMIT_7_5_DEG           (2139)      /* 7.5° 阈值 */
 #define LIMIT_10_DEG            (2846)      /* 10.0° 阈值 */
 

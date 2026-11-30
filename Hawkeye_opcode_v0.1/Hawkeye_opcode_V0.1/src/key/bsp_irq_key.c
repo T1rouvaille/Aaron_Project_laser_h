@@ -112,10 +112,11 @@ static bool key_all_released(void)
  */
 static void all_carrier_on(void)
 {
-    uint32_t d = g_ntc_low_temp ? (LASER_DEFAULT_DUTY * NTC_LOW_TEMP_DUTY_PERCENT / 100) : LASER_DEFAULT_DUTY;
-    set_laser1_200k_intensity   (gLaserOn[2] ? d : LASER_IDLE_DUTY, TIMER_PIN);
-    set_laser2_200k_intensity (gLaserOn[0] ? d : LASER_IDLE_DUTY, TIMER_PIN);
-    set_laser3_200k_intensity (gLaserOn[1] ? d : LASER_IDLE_DUTY, GPT_IO_PIN_GTIOCA);
+    uint32_t d   = g_ntc_low_temp ? (LASER_DEFAULT_DUTY   * NTC_LOW_TEMP_DUTY_PERCENT / 100) : LASER_DEFAULT_DUTY;
+    uint32_t d_h = g_ntc_low_temp ? (LASER_DEFAULT_DUTY_H * NTC_LOW_TEMP_DUTY_PERCENT / 100) : LASER_DEFAULT_DUTY_H;
+    set_laser1_200k_intensity   (gLaserOn[2] ? d   : LASER_IDLE_DUTY, TIMER_PIN);
+    set_laser2_200k_intensity (gLaserOn[0] ? d_h : LASER_IDLE_DUTY, TIMER_PIN);
+    set_laser3_200k_intensity (gLaserOn[1] ? d   : LASER_IDLE_DUTY, GPT_IO_PIN_GTIOCA);
 }
 
 /*
@@ -301,7 +302,7 @@ void key_handle_events(void)
                 else
                 {
                     if (i == 2)      { set_laser1_200k_intensity(LASER_DEFAULT_DUTY, TIMER_PIN);          }
-                    else if (i == 0) { set_laser2_200k_intensity(LASER_DEFAULT_DUTY, TIMER_PIN);          }
+                    else if (i == 0) { set_laser2_200k_intensity(LASER_DEFAULT_DUTY_H, TIMER_PIN);          }
                     else if (i == 1) { set_laser3_200k_intensity(LASER_DEFAULT_DUTY, GPT_IO_PIN_GTIOCA);  }
                 }
                 
@@ -324,7 +325,7 @@ void key_handle_events(void)
                     else if (i == 0)
                     {
                         set_laser2_200k_intensity(LASER_IDLE_DUTY, TIMER_PIN);
-                        duty11 = 60;
+                        duty11 = LASER_DEFAULT_DUTY_H;
                         gLaserOn[i] = 0;
                     }
                     else if (i == 1)
@@ -347,7 +348,7 @@ void key_handle_events(void)
                     laser_was_connected_reset(i);
 
                     if (i == 2)      { duty00 = 60; }
-                    else if (i == 0) { duty11 = 60; }
+                    else if (i == 0) { duty11 = LASER_DEFAULT_DUTY_H; }
                     else if (i == 1) { duty22 = 60; }
 
                     mos_pending_ch = (int8_t)i;
@@ -462,7 +463,7 @@ void laser2_set(uint8_t on)
 {
     if (on)
     {
-        set_laser2_200k_intensity(LASER_DEFAULT_DUTY, TIMER_PIN);
+        set_laser2_200k_intensity(LASER_DEFAULT_DUTY_H, TIMER_PIN);
     }
     else
     {
@@ -529,7 +530,7 @@ bool laser_serial_ctrl(uint8_t idx, bool on)
         else
         {
             if (idx == 2)      { set_laser1_200k_intensity(LASER_DEFAULT_DUTY, TIMER_PIN);          }
-            else if (idx == 0) { set_laser2_200k_intensity(LASER_DEFAULT_DUTY, TIMER_PIN);          }
+            else if (idx == 0) { set_laser2_200k_intensity(LASER_DEFAULT_DUTY_H, TIMER_PIN);          }
             else if (idx == 1) { set_laser3_200k_intensity(LASER_DEFAULT_DUTY, GPT_IO_PIN_GTIOCA);  }
         }
 
@@ -552,7 +553,7 @@ bool laser_serial_ctrl(uint8_t idx, bool on)
             else if (idx == 0)
             {
                 set_laser2_200k_intensity(LASER_IDLE_DUTY, TIMER_PIN);
-                duty11 = 60;
+                duty11 = LASER_DEFAULT_DUTY_H;
             }
             else /* idx == 1 */
             {
@@ -574,7 +575,7 @@ bool laser_serial_ctrl(uint8_t idx, bool on)
             laser_was_connected_reset(idx);
 
             if (idx == 2)      { duty00 = 60; }
-            else if (idx == 0) { duty11 = 60; }
+            else if (idx == 0) { duty11 = LASER_DEFAULT_DUTY_H; }
             else               { duty22 = 60; }
 
             mos_pending_ch = (int8_t)idx;
@@ -645,7 +646,7 @@ bool laser_serial_ctrl_all(bool on)
         laser_was_connected_reset(2);
 
         if (gLaserOn[2]) duty00 = 60;
-        if (gLaserOn[0]) duty11 = 60;
+        if (gLaserOn[0]) duty11 = LASER_DEFAULT_DUTY_H;
         if (gLaserOn[1]) duty22 = 60;
 
         /* 保持 gLaserOn 不清零: 让 laser_pwm_tick_isr 在 EN1 关断后的
@@ -854,7 +855,7 @@ void key_restore_on_boot(void)
     if (laser_mask != 0) {
         // 设置PWM初始值（激活路=60，其余=20）
         set_laser1_200k_intensity(gLaserOn[2] ? LASER_DEFAULT_DUTY : LASER_IDLE_DUTY, TIMER_PIN);
-        set_laser2_200k_intensity(gLaserOn[0] ? LASER_DEFAULT_DUTY : LASER_IDLE_DUTY, TIMER_PIN);
+        set_laser2_200k_intensity(gLaserOn[0] ? LASER_DEFAULT_DUTY_H : LASER_IDLE_DUTY, TIMER_PIN);
         set_laser3_200k_intensity(gLaserOn[1] ? LASER_DEFAULT_DUTY : LASER_IDLE_DUTY, GPT_IO_PIN_GTIOCA);
         
         // 设置MOS状态，等待10ms后开EN1
