@@ -86,6 +86,28 @@ typedef struct
 } flash_backup_t;
 
 /* ======================================================================
+ *  峰值记录 (Block 3, 0x40100C00) — 最大占空比 / 最大电流
+ *
+ *  记录三路激光 200k 主驱动 PWM 占空比最大值 + 实际采样电流最大值。
+ *  仅 APP 内部读写, boot 'F' 与上位机 XML 均不触碰。
+ *  峰值单调递增, 采用"峰值突破才落盘"事件驱动, 避免每周期写 Flash 磨损。
+ * ====================================================================== */
+#define FLASH_PEAK_ADDR      (FLASH_DF_BASE_ADDR + 0xC00U)   /* Block 3 */
+#define FLASH_PEAK_MAGIC     (0x9E11CE11U)
+
+typedef struct
+{
+    uint32_t magic;              /* FLASH_PEAK_MAGIC */
+    uint32_t max_duty[3];        /* [0]=H [1]=V1 [2]=V2, 200k PWM 占空比 raw_count */
+    int32_t  max_current_ma[3];  /* [0]=H [1]=V1 [2]=V2, 实际采样电流 (mA) */
+    uint16_t crc16;              /* CRC16-CCITT 覆盖 max_duty..max_current_ma 共 24 字节 */
+    uint16_t reserved;
+} flash_peak_t;   /* 32 字节 */
+
+/* RAM 峰值镜像: 开机 flash_peak_load 恢复, 运行时 peak_update 更新 */
+extern flash_peak_t g_peak;
+
+/* ======================================================================
  *  魔数
  * ====================================================================== */
 #define FLASH_DATALOG_MAGIC      (0xA5A5A5A5U)   /* 平台 datalog 头部格式标识 (offset 0) */
@@ -435,6 +457,13 @@ void flash_close(void);
 fsp_err_t flash_save_laser_state(uint8_t mask);
 uint8_t flash_load_laser_state(void);
 fsp_err_t flash_clear_all(void);
+
+/* ======================================================================
+ *  峰值记录接口 (Block 3) — 最大占空比 / 最大电流
+ * ====================================================================== */
+fsp_err_t flash_peak_load(flash_peak_t *out);
+fsp_err_t flash_peak_save(const flash_peak_t *peak);
+fsp_err_t flash_peak_clear(void);
 
 /* ======================================================================
  *  校准请求 flag 接口 (UBOX → APP 跨固件通信)

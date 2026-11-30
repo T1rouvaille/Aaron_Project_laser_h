@@ -83,6 +83,7 @@ typedef enum
     CMD_LASER_CTRL,         /* AT+LASER=<CH>,<ON|OFF> */
     CMD_IMU_DEBUG,          /* AT+IMUDBG=<0|1> IMU角度实时打印开关 */
     CMD_GET_CHIPID,         /* AT+CHIPID — 读取 MCU 唯一 ID (128-bit, 16字节) */
+    CMD_GET_MAXINFO,        /* AT+MAXINFO — 读取最大占空比/最大电流峰值 */
     CMD_FW_UPDATE,          /* 5 — 进入固件更新模式 */
 } uart_cmd_t;
 
@@ -136,6 +137,7 @@ static uart_cmd_t get_uart_cmd(char * str)
     if (strncmp(str, "AT+LASER=", 9) == 0)    return CMD_LASER_CTRL;
     if (strncmp(str, "AT+IMUDBG=", 10) == 0)  return CMD_IMU_DEBUG;
     if (strcmp(str, "AT+CHIPID") == 0)       return CMD_GET_CHIPID;
+    if (strncmp(str, "AT+MAXINFO", 10) == 0) return CMD_GET_MAXINFO;
     if (strcmp(str, "5") == 0)                    return CMD_FW_UPDATE;
     return CMD_NONE;
 }
@@ -551,6 +553,42 @@ void Debug_UART9_ProcessReceivedData(void)
         }
         break;
 
+        /* ==================================================================
+         *  AT+MAXINFO — 读取三路激光 200k PWM 最大占空比 + 最大采样电流
+         *
+         *  格式:
+         *    AT+MAXINFO          读取三路峰值
+         *    AT+MAXINFO=RESET    清零峰值重新累计
+         *
+         *  响应:
+         *    +RESP:MAXINFO H  duty=xx cur=xxmA
+         *    +RESP:MAXINFO V1 duty=xx cur=xxmA
+         *    +RESP:MAXINFO V2 duty=xx cur=xxmA
+         *    +RESP:MAXINFO RESET
+         * ================================================================== */
+        case CMD_GET_MAXINFO:
+        {
+            if (strncmp(str_buf, "AT+MAXINFO=RESET", 16) == 0)
+            {
+                memset(&g_peak, 0, sizeof(g_peak));
+                flash_peak_clear();
+                uart9_send_blocking("+RESP:MAXINFO RESET\r\n");
+                break;
+            }
+
+            char msg[80];
+            snprintf(msg, sizeof(msg), "+RESP:MAXINFO H  duty=%lu cur=%ldmA\r\n",
+                     (unsigned long)g_peak.max_duty[0], (long)g_peak.max_current_ma[0]);
+            uart9_send_blocking(msg);
+            snprintf(msg, sizeof(msg), "+RESP:MAXINFO V1 duty=%lu cur=%ldmA\r\n",
+                     (unsigned long)g_peak.max_duty[1], (long)g_peak.max_current_ma[1]);
+            uart9_send_blocking(msg);
+            snprintf(msg, sizeof(msg), "+RESP:MAXINFO V2 duty=%lu cur=%ldmA\r\n",
+                     (unsigned long)g_peak.max_duty[2], (long)g_peak.max_current_ma[2]);
+            uart9_send_blocking(msg);
+        }
+        break;
+
         case CMD_GET_POWERLOG:
                {
                    flash_poweroff_log_t log;
@@ -630,6 +668,9 @@ void Debug_UART9_ProcessReceivedData(void)
                cfg.front_ok = false;
                cfg.side_ok  = false;
                cfg.horiz_ok = false;
+               /* 峰值记录也一并清零 (Block 3) */
+               memset(&g_peak, 0, sizeof(g_peak));
+               flash_peak_clear();
                uart9_send_blocking("+RESP:ALL FLASH CLEARED\r\n");
            }
            else

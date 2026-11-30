@@ -17,6 +17,7 @@
 #include "wdt/wdt.h"
 #include <adc/bsp_adc.h>
 #include "stats/bsp_stats.h"
+#include "flash/flash.h"
 /* ===== 低温保护辅助: PID输出时自动缩放, 保持ISR相位时序 ===== */
 static uint32_t lt_scale_duty(uint32_t duty)
 {
@@ -423,6 +424,43 @@ bool laser_is_current_limiting(int laser_idx)
     return current_limiting[laser_idx];
 }
 
+/* ======================================================================
+ *  峰值跟踪: 记录三路 200k PWM 最大占空比 + 最大采样电流到 Flash (Block 3)
+ *
+ *  峰值单调递增, 采用"峰值突破才落盘"事件驱动:
+ *   - 占空比: 严格大于才更新 (整数步进, 无需死区)
+ *   - 电流:   10mA 死区, 瞬时值, 每 48ms 采样阶段调用
+ *  RAM 比较在微秒级; 仅峰值突破时触发 flash_peak_save
+ *  (擦 1KB Block 3 + 写 32B, FRDY 中断异步, 不冻结 GPT9)。
+ * ====================================================================== */
+flash_peak_t g_peak;
+
+static void peak_update_duty(void)
+{
+    bool changed = false;
+
+    /* 占空比: duty11=H, duty22=V1, duty00=V2 */
+    if (duty11 > g_peak.max_duty[0]) { g_peak.max_duty[0] = duty11; changed = true; }
+    if (duty22 > g_peak.max_duty[1]) { g_peak.max_duty[1] = duty22; changed = true; }
+    if (duty00 > g_peak.max_duty[2]) { g_peak.max_duty[2] = duty00; changed = true; }
+
+    if (changed)
+        flash_peak_save(&g_peak);
+}
+
+static void peak_update_current(int32_t iH, int32_t iV1, int32_t iV2)
+{
+    bool changed = false;
+
+    /* 瞬时电流: 10mA 死区, 每 48ms 采样阶段调用 */
+    if (iH  > g_peak.max_current_ma[0] + 10) { g_peak.max_current_ma[0] = iH;  changed = true; }
+    if (iV1 > g_peak.max_current_ma[1] + 10) { g_peak.max_current_ma[1] = iV1; changed = true; }
+    if (iV2 > g_peak.max_current_ma[2] + 10) { g_peak.max_current_ma[2] = iV2; changed = true; }
+
+    if (changed)
+        flash_peak_save(&g_peak);
+}
+
 void laser_main_loop_task(void)
 {
 
@@ -456,6 +494,12 @@ void laser_main_loop_task(void)
         pd_samples2[sample_index]  = (uint16_t)((pd_raw2  * 3300U) / 4095U);
         ld1_samples2[sample_index] = (uint16_t)((ld1_raw2 * 3300U) / 4095U);
         ld2_samples2[sample_index] = (uint16_t)((ld2_raw2 * 3300U) / 4095U);
+
+        /* 瞬时电流峰值: 每 48ms 采样一次即比, 不等 240ms 平均 */
+        int32_t i_v2 = (abs((int32_t)ld1_samples[sample_index]  - (int32_t)ld2_samples[sample_index])  * CURRENT_SENSE_GAIN_X1000) / 1000;
+        int32_t i_h  = (abs((int32_t)ld1_samples1[sample_index] - (int32_t)ld2_samples1[sample_index]) * CURRENT_SENSE_GAIN_X1000) / 1000;
+        int32_t i_v1 = (abs((int32_t)ld1_samples2[sample_index] - (int32_t)ld2_samples2[sample_index]) * CURRENT_SENSE_GAIN_X1000) / 1000;
+        peak_update_current(i_h, i_v1, i_v2);
 
         sample_index++;
         if (sample_index >= SAMPLE_COUNT)
@@ -616,6 +660,9 @@ void laser_main_loop_task(void)
                 wdt_feed();
             }
         }
+
+        /* 每轮调光后更新占空比峰值 (突破才落盘) */
+        peak_update_duty();
     }
 
     /* 低温保护已由 ISR 预缩放 + laser_adjust_duty 的 lt_scale_duty 覆盖,
