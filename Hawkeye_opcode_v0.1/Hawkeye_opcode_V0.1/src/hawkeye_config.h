@@ -110,10 +110,10 @@
 #define LASER_CHANNEL_COUNT     (3U)        /* 激光通道数 */
 
 /* 各通道最大 duty（200kHz 强度 PWM 周期=480 counts，恒压 PID 能顶到的上限）
- * H=250(52%) / V1=210(44%) / V2=210(44%) — 2026-11-07 按烧管风险下调 */
-#define LASER_DUTY_MAX_H        (250U)
-#define LASER_DUTY_MAX_V1       (210U)
-#define LASER_DUTY_MAX_V2       (210U)
+ * H=200(42%) / V1=140(29%) / V2=140(29%) — 2026-11-30 按烧管风险再下调 */
+#define LASER_DUTY_MAX_H        (200U)
+#define LASER_DUTY_MAX_V1       (140U)
+#define LASER_DUTY_MAX_V2       (140U)
 
 /* 低电平阶段 duty 比例 (%)，用于 0-4° 和 10-90° 模式 */
 #define LOW_PHASE_DUTY_PERCENT  (66U)
