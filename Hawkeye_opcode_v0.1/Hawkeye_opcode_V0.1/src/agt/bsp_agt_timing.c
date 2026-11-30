@@ -868,7 +868,7 @@ void laser_mode_10_90deg(void)
 
 
     t10_t_ms++;
-    if (t10_t_ms >= 5000)
+    if (t10_t_ms >= 6500)   /* 总周期 6.5s = 前1.5s闪 + 后5s采样 */
     {
         t10_t_ms = 0;
         t10_blink200k_on = 1;
@@ -920,7 +920,7 @@ void laser_mode_10_90deg(void)
         return;
     }
 
-    /* ========= 后3.5s：同0–4° ========= */
+    /* ========= 后5s：同0–4° ========= */
 
     /* 200kHz 常开（低相位由下方覆盖为 low_duty） */
     if (gLaserOn[2]) set_laser1_200k_intensity(duty00, TIMER_PIN);
