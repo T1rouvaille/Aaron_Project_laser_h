@@ -835,11 +835,11 @@ void laser_mode_4_10deg(void)
     }
     else
     {
+        pwm_in_high_phase = false;
+
         set_laser1_200k_intensity(LASER_IDLE_DUTY, TIMER_PIN);
         set_laser2_200k_intensity(LASER_IDLE_DUTY, TIMER_PIN);
         set_laser3_200k_intensity(LASER_IDLE_DUTY, GPT_IO_PIN_GTIOCA);
-
-        pwm_in_high_phase = false;
     }
 }
 
@@ -914,10 +914,10 @@ void laser_mode_10_90deg(void)
         }
         else
         {
+            pwm_in_high_phase = false;
             set_laser1_200k_intensity(LASER_IDLE_DUTY, TIMER_PIN);
             set_laser2_200k_intensity(LASER_IDLE_DUTY, TIMER_PIN);
             set_laser3_200k_intensity(LASER_IDLE_DUTY, GPT_IO_PIN_GTIOCA);
-            pwm_in_high_phase = false;
         }
         return;
     }
@@ -992,7 +992,9 @@ void laser_mode_10_90deg(void)
     }
     else
     {
-        // -------8.47kHz = 50% → 不采样
+        // -------8.47kHz = 50% → 不采样（先关采样窗口再切 PWM，杜绝异步竞态）
+        pwm_in_high_phase = false;
+
         set_laser1_8470_intensity(2834, GPT_IO_PIN_GTIOCA);
         set_laser2_8470_intensity(2834, TIMER_PIN);
         set_laser3_8470_intensity(2834, GPT_IO_PIN_GTIOCA);
@@ -1000,8 +1002,6 @@ void laser_mode_10_90deg(void)
         set_laser1_200k_intensity(low_duty0, TIMER_PIN);
         set_laser2_200k_intensity(low_duty1, TIMER_PIN);
         set_laser3_200k_intensity(low_duty2, GPT_IO_PIN_GTIOCA);
-
-        pwm_in_high_phase = false;
     }
 }
 
