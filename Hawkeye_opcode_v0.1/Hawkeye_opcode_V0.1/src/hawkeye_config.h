@@ -108,6 +108,7 @@
 #define LASER_DEFAULT_DUTY      (60U)       /* V1/V2 默认 duty (开启时) */
 #define LASER_DEFAULT_DUTY_H    (48U)       /* H(SIDE) 默认 duty 10% (防烧管下调) */
 #define LASER_IDLE_DUTY         (20U)       /* 激光空闲 duty (关闭时载波维持) */
+#define LASER_DUTY_MIN          (45U)       /* 恒压PID调光 duty 下限 (光功率最低不关断) */
 #define LASER_CHANNEL_COUNT     (3U)        /* 激光通道数 */
 
 /* 各通道最大 duty（200kHz 强度 PWM 周期=480 counts，恒压 PID 能顶到的上限）
@@ -218,8 +219,6 @@
 #define LIMIT_7_5_DEG           (2139)      /* 7.5° 阈值 */
 #define LIMIT_10_DEG            (2846)      /* 10.0° 阈值 */
 
-/** 姿态模式切换防抖阈值 — 需连续 N 次一致才切换 (50ms/次, N=2 = 100ms 消抖) */
-#define MODE_CHANGE_THRESHOLD   (2U)
 
 /* ======================================================================
  *  Flash 存储参数

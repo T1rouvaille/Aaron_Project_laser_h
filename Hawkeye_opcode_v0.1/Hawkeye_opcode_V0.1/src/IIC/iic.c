@@ -87,10 +87,6 @@ static imu_sensor_t g_imu_sensor = IMU_SENSOR_NONE;  /* 当前检测到的传感
 static uint16_t g_i2c_fail_cnt = 0;       /* 连续读取失败计数 */
 
 
-static angle_mode_t gPendingMode = ANGLE_MODE_4_10;  // 待切换的模式
-static uint16_t mode_change_counter = 0;              // 模式切换计数�?
-
-
 /* ========== I2C 回调 ========== */
 void i2c_callback(i2c_master_callback_args_t *p_args)
 {
@@ -662,35 +658,8 @@ void posture_update(int16_t *acc)
         break;
     }
 
-    /* ===== 防抖逻辑：需要连续N次相同才切换 ===== */
-    if (targetMode != gAngleMode)
-    {
-        // 目标模式改变�?
-        if (targetMode == gPendingMode)
-        {
-            // 和上次的待切换模式一�?计数�?1
-            mode_change_counter++;
-        }
-        else
-        {
-            // 目标模式又变�?重新开始计�?
-            gPendingMode = targetMode;
-            mode_change_counter = 1;
-        }
-
-        if (mode_change_counter >= MODE_CHANGE_THRESHOLD)
-        {
-            // 达到阈值, 真正切换模式
-            gAngleMode = targetMode;
-            mode_change_counter = 0;
-        }
-    }
-    else
-    {
-        // 目标模式就是当前模式,清除待切换状�?
-        mode_change_counter = 0;
-        gPendingMode = gAngleMode;
-    }
+    /* 目标模式变化时直接切换（已去除防抖） */
+    gAngleMode = targetMode;
 }
 #endif /* IIC_IIC_C_ */
 

@@ -303,6 +303,7 @@ void laser_adjust_duty(int avg_pd,
                 if (delta < 0 && *duty == 0U) return;
                 *duty = (uint32_t)((int)(*duty) + delta);
                 if (*duty > (uint32_t)duty_max) *duty = (uint32_t)duty_max;
+                if (*duty < (uint32_t)LASER_DUTY_MIN) *duty = (uint32_t)LASER_DUTY_MIN;
                 set_func(lt_scale_duty(*duty), (uint8_t)pin);
             }
         }
@@ -339,6 +340,7 @@ void laser_adjust_duty(int avg_pd,
             if (delta < 0 && *duty == 0U) return;
             *duty = (uint32_t)((int)(*duty) + delta);
             if (*duty > (uint32_t)duty_max) *duty = (uint32_t)duty_max;
+            if (*duty < (uint32_t)LASER_DUTY_MIN) *duty = (uint32_t)LASER_DUTY_MIN;
             set_func(lt_scale_duty(*duty), (uint8_t)pin);
         }
         return;  /* 恒流模式处理完毕，永不跌落到恒压PID */
@@ -385,6 +387,7 @@ void laser_adjust_duty(int avg_pd,
             if (delta < 0 && *duty == 0U) return;
             *duty = (uint32_t)((int)(*duty) + delta);
             if (*duty > (uint32_t)duty_max) *duty = (uint32_t)duty_max;
+            if (*duty < (uint32_t)LASER_DUTY_MIN) *duty = (uint32_t)LASER_DUTY_MIN;
             set_func(lt_scale_duty(*duty), (uint8_t)pin);
         }
         return;
@@ -411,6 +414,7 @@ void laser_adjust_duty(int avg_pd,
     if (delta < 0 && *duty == 0U) return;
     *duty = (uint32_t)((int)(*duty) + delta);
     if (*duty > (uint32_t)duty_max) *duty = (uint32_t)duty_max;
+    if (*duty < (uint32_t)LASER_DUTY_MIN) *duty = (uint32_t)LASER_DUTY_MIN;
     set_func(lt_scale_duty(*duty), (uint8_t)pin);
 }
 

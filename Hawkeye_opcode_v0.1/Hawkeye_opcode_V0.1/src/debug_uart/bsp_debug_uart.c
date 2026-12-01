@@ -63,10 +63,6 @@ typedef enum
     CMD_SAVE,
     CMD_CALIBRATION,
     CMD_GET_CALIB,
-    CMD_ANGLE_0,
-    CMD_ANGLE_4,
-    CMD_ANGLE_10,
-    CMD_ANGLE_90,
     CMD_RESET,
     CMD_SET_PRINT,
     CMD_SET_DUTY2,
@@ -118,10 +114,6 @@ static uart_cmd_t get_uart_cmd(char * str)
     if (strcmp(str, "AT+RESET") == 0)  return CMD_RESET;
     if (strcmp(str, "AT+CALIBRATION") == 0) return CMD_CALIBRATION;
     if (strcmp(str, "AT+GETCALIBRATION") == 0) return CMD_GET_CALIB;
-    if (strcmp(str, "0")  == 0) return CMD_ANGLE_0;
-    if (strcmp(str, "4")  == 0) return CMD_ANGLE_4;
-    if (strcmp(str, "10") == 0) return CMD_ANGLE_10;
-    if (strcmp(str, "90") == 0) return CMD_ANGLE_90;
     if (strncmp(str, "AT+SET_DUTY2=", 13) == 0) return CMD_SET_DUTY2;
     if (strncmp(str, "AT+PRINT=", 9) == 0) return CMD_SET_PRINT;
     if (strcmp (str, "AT+GET_POWERLOG")   == 0)  return CMD_GET_POWERLOG;
@@ -450,38 +442,11 @@ void Debug_UART9_ProcessReceivedData(void)
         }
         break;
 
-        case CMD_ANGLE_0:
-        {
-            gAngleMode = ANGLE_MODE_0_4;
-            uart9_send_blocking("+RESP:ANGLE MODE SET 0~4deg\r\n");
-        }
-        break;
-
-        case CMD_ANGLE_4:
-        {
-            gAngleMode = ANGLE_MODE_4_10;
-            uart9_send_blocking("+RESP:ANGLE MODE SET 4~10deg\r\n");
-        }
-        break;
-
-        case CMD_ANGLE_10:
-        {
-            gAngleMode = ANGLE_MODE_10_90;
-            uart9_send_blocking("+RESP:ANGLE MODE SET 10~90deg\r\n");
-        }
-        break;
-
-        case CMD_ANGLE_90:
-        {
-            gAngleMode = ANGLE_MODE_UNCAL;
-            uart9_send_blocking("+RESP:ANGLE MODE SET UNCAL\r\n");
-        }
-        break;
 
         case CMD_SET_DUTY2:
         {
             int val = atoi(str_buf + 13);
-            if (val >= 0 && val <= 500)
+            if (val >= (int)LASER_DUTY_MIN && val <= (int)LASER_DUTY_MAX_H)
             {
                 duty11 = (uint32_t)val;
                 char msg[64];
@@ -490,7 +455,7 @@ void Debug_UART9_ProcessReceivedData(void)
             }
             else
             {
-                uart9_send_blocking("+RESP:ERR, RANGE 0~100\r\n");
+                uart9_send_blocking("+RESP:ERR, RANGE 45~200\r\n");
             }
         }
         break;
