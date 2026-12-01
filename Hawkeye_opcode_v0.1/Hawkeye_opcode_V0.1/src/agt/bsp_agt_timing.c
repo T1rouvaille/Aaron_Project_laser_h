@@ -429,6 +429,23 @@ bool laser_is_current_limiting(int laser_idx)
 }
 
 /* ======================================================================
+ *  清除接口: 清除所有通道的恒流锁存标志
+ *  仅在"复位到未校准态"(reference 已清零)时调用:
+ *  清锁存后 reference<=0, 恒压 PID 不工作, duty 固定默认值,
+ *  电流若仍真超限, 会经 CURRENT_LIMIT_CONFIRM_COUNT 消抖重新锁存,
+ *  不会烧管。绝不可在 reference 有效时单独调用, 否则恒压 PID
+ *  会在无过流记忆下重新升 duty 冲击电流。
+ * ====================================================================== */
+void laser_current_limit_clear(void)
+{
+    for (int i = 0; i < 3; i++)
+    {
+        current_limiting[i]    = false;
+        current_limit_count[i] = 0;
+    }
+}
+
+/* ======================================================================
  *  峰值跟踪: 记录三路 200k PWM 最大占空比 + 最大采样电流到 Flash (Block 3)
  *
  *  峰值单调递增, 采用"峰值突破才落盘"事件驱动:
@@ -447,6 +464,11 @@ static void peak_update_duty(void)
     if (duty11 > g_peak.max_duty[0]) { g_peak.max_duty[0] = duty11; changed = true; }
     if (duty22 > g_peak.max_duty[1]) { g_peak.max_duty[1] = duty22; changed = true; }
     if (duty00 > g_peak.max_duty[2]) { g_peak.max_duty[2] = duty00; changed = true; }
+
+    /* 最小占空比: 小于才更新 (min_duty 初始为哨兵, 首次必更新) */
+    if (duty11 < g_peak.min_duty[0]) { g_peak.min_duty[0] = duty11; changed = true; }
+    if (duty22 < g_peak.min_duty[1]) { g_peak.min_duty[1] = duty22; changed = true; }
+    if (duty00 < g_peak.min_duty[2]) { g_peak.min_duty[2] = duty00; changed = true; }
 
     if (changed)
         flash_peak_save(&g_peak);

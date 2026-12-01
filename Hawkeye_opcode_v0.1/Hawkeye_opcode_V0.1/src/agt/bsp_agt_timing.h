@@ -36,6 +36,10 @@ extern volatile int32_t g_current_mA[3];
  * 供光功率校准判断"电流已到限"使用 */
 bool laser_is_current_limiting(int laser_idx);
 
+/* 清除所有通道的恒流锁存标志 (复位到未校准态时调用)
+ * 仅与清 reference 绑定使用, 避免恒压 PID 在无过流记忆下冲击电流 */
+void laser_current_limit_clear(void);
+
 void GPT_Timing_Init(void);
 void laser_pwm_tick_isr(void);
 

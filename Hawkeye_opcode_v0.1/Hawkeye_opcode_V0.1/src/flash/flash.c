@@ -953,6 +953,13 @@ fsp_err_t flash_clear_all(void)
  *  与 datalog(Block 0)、备份区(Block 1/2) 完全独立, 仅 APP 内部读写。
  *  峰值单调递增, 采用"峰值突破才落盘"事件驱动, 避免每周期写 Flash 磨损。
  * ====================================================================== */
+void flash_peak_init_duty_min(flash_peak_t *p)
+{
+    p->min_duty[0] = FLASH_PEAK_MIN_DUTY_SENTINEL;
+    p->min_duty[1] = FLASH_PEAK_MIN_DUTY_SENTINEL;
+    p->min_duty[2] = FLASH_PEAK_MIN_DUTY_SENTINEL;
+}
+
 fsp_err_t flash_peak_load(flash_peak_t *out)
 {
     if (out == NULL) return FSP_ERR_INVALID_ARGUMENT;
@@ -961,13 +968,15 @@ fsp_err_t flash_peak_load(flash_peak_t *out)
     if (p->magic != FLASH_PEAK_MAGIC)
     {
         memset(out, 0, sizeof(*out));
+        flash_peak_init_duty_min(out);
         return FSP_ERR_NOT_INITIALIZED;
     }
 
-    uint16_t crc = flash_crc16_ccitt((const uint8_t *)&p->max_duty[0], 24U);
+    uint16_t crc = flash_crc16_ccitt((const uint8_t *)&p->max_duty[0], 36U);
     if (crc != p->crc16)
     {
         memset(out, 0, sizeof(*out));
+        flash_peak_init_duty_min(out);
         return FSP_ERR_NOT_INITIALIZED;
     }
 
@@ -982,7 +991,7 @@ fsp_err_t flash_peak_save(const flash_peak_t *peak)
     flash_peak_t pk;
     memcpy(&pk, peak, sizeof(pk));
     pk.magic = FLASH_PEAK_MAGIC;
-    pk.crc16 = flash_crc16_ccitt((const uint8_t *)&pk.max_duty[0], 24U);
+    pk.crc16 = flash_crc16_ccitt((const uint8_t *)&pk.max_duty[0], 36U);
 
     wdt_feed();
     fsp_err_t err = R_FLASH_LP_Erase(&g_flash0_ctrl, FLASH_PEAK_ADDR, 1U);

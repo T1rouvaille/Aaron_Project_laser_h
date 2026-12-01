@@ -400,6 +400,10 @@ void Debug_UART9_ProcessReceivedData(void)
                 cfg.side_ok  = false;
                 cfg.horiz_ok = false;
 
+                /* 复位到未校准态: 同时清除恒流锁存标志
+                 * (reference 已清零, 清锁存安全: 恒压 PID 不工作, duty 固定) */
+                laser_current_limit_clear();
+
                 /* 保存到Flash，将三路参考电压清�?*/
                 if (flash_save_reference(0, 0, 0) == FSP_SUCCESS)
                 {
@@ -519,16 +523,16 @@ void Debug_UART9_ProcessReceivedData(void)
         break;
 
         /* ==================================================================
-         *  AT+MAXINFO — 读取三路激光 200k PWM 最大占空比 + 最大采样电流
+         *  AT+MAXINFO — 读取三路激光 200k PWM 最大/最小占空比 + 最大采样电流
          *
          *  格式:
          *    AT+MAXINFO          读取三路峰值
          *    AT+MAXINFO=RESET    清零峰值重新累计
          *
          *  响应:
-         *    +RESP:MAXINFO H  duty=xx cur=xxmA
-         *    +RESP:MAXINFO V1 duty=xx cur=xxmA
-         *    +RESP:MAXINFO V2 duty=xx cur=xxmA
+         *    +RESP:MAXINFO H  duty=xx min=xx cur=xxmA
+         *    +RESP:MAXINFO V1 duty=xx min=xx cur=xxmA
+         *    +RESP:MAXINFO V2 duty=xx min=xx cur=xxmA
          *    +RESP:MAXINFO RESET
          * ================================================================== */
         case CMD_GET_MAXINFO:
@@ -536,20 +540,24 @@ void Debug_UART9_ProcessReceivedData(void)
             if (strncmp(str_buf, "AT+MAXINFO=RESET", 16) == 0)
             {
                 memset(&g_peak, 0, sizeof(g_peak));
+                flash_peak_init_duty_min(&g_peak);
                 flash_peak_clear();
                 uart9_send_blocking("+RESP:MAXINFO RESET\r\n");
                 break;
             }
 
-            char msg[80];
-            snprintf(msg, sizeof(msg), "+RESP:MAXINFO H  duty=%lu cur=%ldmA\r\n",
-                     (unsigned long)g_peak.max_duty[0], (long)g_peak.max_current_ma[0]);
+            char msg[96];
+            snprintf(msg, sizeof(msg), "+RESP:MAXINFO H  duty=%lu min=%lu cur=%ldmA\r\n",
+                     (unsigned long)g_peak.max_duty[0], (unsigned long)g_peak.min_duty[0],
+                     (long)g_peak.max_current_ma[0]);
             uart9_send_blocking(msg);
-            snprintf(msg, sizeof(msg), "+RESP:MAXINFO V1 duty=%lu cur=%ldmA\r\n",
-                     (unsigned long)g_peak.max_duty[1], (long)g_peak.max_current_ma[1]);
+            snprintf(msg, sizeof(msg), "+RESP:MAXINFO V1 duty=%lu min=%lu cur=%ldmA\r\n",
+                     (unsigned long)g_peak.max_duty[1], (unsigned long)g_peak.min_duty[1],
+                     (long)g_peak.max_current_ma[1]);
             uart9_send_blocking(msg);
-            snprintf(msg, sizeof(msg), "+RESP:MAXINFO V2 duty=%lu cur=%ldmA\r\n",
-                     (unsigned long)g_peak.max_duty[2], (long)g_peak.max_current_ma[2]);
+            snprintf(msg, sizeof(msg), "+RESP:MAXINFO V2 duty=%lu min=%lu cur=%ldmA\r\n",
+                     (unsigned long)g_peak.max_duty[2], (unsigned long)g_peak.min_duty[2],
+                     (long)g_peak.max_current_ma[2]);
             uart9_send_blocking(msg);
         }
         break;
@@ -633,8 +641,13 @@ void Debug_UART9_ProcessReceivedData(void)
                cfg.front_ok = false;
                cfg.side_ok  = false;
                cfg.horiz_ok = false;
+
+               /* 复位到未校准态: 同时清除恒流锁存标志 */
+               laser_current_limit_clear();
+
                /* 峰值记录也一并清零 (Block 3) */
                memset(&g_peak, 0, sizeof(g_peak));
+               flash_peak_init_duty_min(&g_peak);
                flash_peak_clear();
                uart9_send_blocking("+RESP:ALL FLASH CLEARED\r\n");
            }

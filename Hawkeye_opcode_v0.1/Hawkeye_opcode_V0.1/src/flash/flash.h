@@ -94,15 +94,20 @@ typedef struct
  * ====================================================================== */
 #define FLASH_PEAK_ADDR      (FLASH_DF_BASE_ADDR + 0xC00U)   /* Block 3 */
 #define FLASH_PEAK_MAGIC     (0x9E11CE11U)
+#define FLASH_PEAK_MIN_DUTY_SENTINEL (0xFFFFFFFFU)  /* min_duty 未初始化哨兵 */
 
 typedef struct
 {
     uint32_t magic;              /* FLASH_PEAK_MAGIC */
     uint32_t max_duty[3];        /* [0]=H [1]=V1 [2]=V2, 200k PWM 占空比 raw_count */
     int32_t  max_current_ma[3];  /* [0]=H [1]=V1 [2]=V2, 实际采样电流 (mA) */
-    uint16_t crc16;              /* CRC16-CCITT 覆盖 max_duty..max_current_ma 共 24 字节 */
+    uint32_t min_duty[3];        /* [0]=H [1]=V1 [2]=V2, 最小占空比 (哨兵=未记录) */
+    uint16_t crc16;              /* CRC16-CCITT 覆盖 max_duty..min_duty 共 36 字节 */
     uint16_t reserved;
-} flash_peak_t;   /* 32 字节 */
+} flash_peak_t;   /* 44 字节 */
+
+/* min_duty 记录最小值, 初始化须为哨兵(最大可表示值), 否则永不被更小 duty 更新 */
+void flash_peak_init_duty_min(flash_peak_t *p);
 
 /* RAM 峰值镜像: 开机 flash_peak_load 恢复, 运行时 peak_update 更新 */
 extern flash_peak_t g_peak;
