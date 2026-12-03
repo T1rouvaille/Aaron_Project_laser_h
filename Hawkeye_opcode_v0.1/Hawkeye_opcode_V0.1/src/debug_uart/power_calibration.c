@@ -276,6 +276,14 @@ powcal_status_t powcal_process(powcal_channel_t ch, int power)
  * ====================================================================== */
 bool powcal_save(void)
 {
+    /* 保护: 任一参考电压为 0(未校准) 或 3300(饱和) 时禁止落盘 */
+    if ((reference_voltage  == POWCAL_VOLT_MIN_MV) || (reference_voltage  == POWCAL_VOLT_MAX_MV) ||
+        (reference_voltage1 == POWCAL_VOLT_MIN_MV) || (reference_voltage1 == POWCAL_VOLT_MAX_MV) ||
+        (reference_voltage2 == POWCAL_VOLT_MIN_MV) || (reference_voltage2 == POWCAL_VOLT_MAX_MV))
+    {
+        return false;
+    }
+
     fsp_err_t err = flash_save_powcal_result(reference_voltage,        /* V2 (front) */
                                              reference_voltage1,       /* H  (side)  */
                                              reference_voltage2,       /* V1 (horiz) */
