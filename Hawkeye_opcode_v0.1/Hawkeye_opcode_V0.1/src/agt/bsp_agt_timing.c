@@ -1130,8 +1130,8 @@ void laser_pwm_tick_isr(void)
             break;
 
         case ANGLE_MODE_10_90:
-            laser_mode_4_10deg();
-            //laser_mode_10_90deg();
+            //laser_mode_4_10deg();
+            laser_mode_10_90deg();
             break;
 
         case ANGLE_MODE_UNCAL:
