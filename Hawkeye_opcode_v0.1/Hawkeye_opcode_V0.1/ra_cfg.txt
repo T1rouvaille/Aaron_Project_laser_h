@@ -206,7 +206,7 @@ FSP Configuration
     Write Protect Enable: Disabled
     
   Module "I2C Master (r_iic_master)"
-    Parameter Checking: Default (BSP)
+    Parameter Checking: Disabled
     DTC on Transmission and Reception: Disabled
     10-bit slave addressing: Disabled
     
@@ -518,7 +518,7 @@ FSP Configuration
       Timeout Mode: Short Mode
       Timeout during SCL Low: Enabled
       Callback: i2c_callback
-      Interrupt Priority Level: Priority 1
+      Interrupt Priority Level: Priority 3
       
     Instance "g_timer9 Timer, General PWM (r_gpt)"
       General: Name: g_timer9

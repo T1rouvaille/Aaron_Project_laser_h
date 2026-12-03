@@ -200,7 +200,7 @@ const i2c_master_cfg_t g_i2c_master0_cfg =
 #else
   .eri_irq = FSP_INVALID_VECTOR,
 #endif
-  .ipl = (1),
+  .ipl = (3),
   .p_extend = &g_i2c_master0_extend, };
 /* Instance structure to use this module. */
 const i2c_master_instance_t g_i2c_master0 =

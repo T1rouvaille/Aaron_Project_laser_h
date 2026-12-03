@@ -116,14 +116,22 @@ fsp_err_t iim42351_read_reg(uint8_t reg, uint8_t *data)
     if (err != FSP_SUCCESS) return err;
     timeout = I2C_WAIT_TIMEOUT_LOOP;
     while (!g_i2c_done && (timeout > 0U)) { timeout--; wdt_feed(); }
-    if (0U == timeout) return FSP_ERR_TIMEOUT;
+    if (0U == timeout)
+    {
+        R_IIC_MASTER_Abort(&g_i2c_master0_ctrl);
+        return FSP_ERR_TIMEOUT;
+    }
 
     g_i2c_done = false;
     err = R_IIC_MASTER_Read(&g_i2c_master0_ctrl, data, 1, false);
     if (err != FSP_SUCCESS) return err;
     timeout = I2C_WAIT_TIMEOUT_LOOP;
     while (!g_i2c_done && (timeout > 0U)) { timeout--; wdt_feed(); }
-    if (0U == timeout) return FSP_ERR_TIMEOUT;
+    if (0U == timeout)
+    {
+        R_IIC_MASTER_Abort(&g_i2c_master0_ctrl);
+        return FSP_ERR_TIMEOUT;
+    }
 
     return FSP_SUCCESS;
 }
@@ -143,7 +151,11 @@ fsp_err_t iim42351_write_reg(uint8_t reg, uint8_t value)
     if (err != FSP_SUCCESS) return err;
     timeout = I2C_WAIT_TIMEOUT_LOOP;
     while (!g_i2c_done && (timeout > 0U)) { timeout--; wdt_feed(); }
-    if (0U == timeout) return FSP_ERR_TIMEOUT;
+    if (0U == timeout)
+    {
+        R_IIC_MASTER_Abort(&g_i2c_master0_ctrl);
+        return FSP_ERR_TIMEOUT;
+    }
 
     return FSP_SUCCESS;
 }
@@ -159,14 +171,22 @@ fsp_err_t iim42351_read_bytes(uint8_t reg, uint8_t* buf, uint8_t len)
     if (err != FSP_SUCCESS) return err;
     timeout = I2C_WAIT_TIMEOUT_LOOP;
     while (!g_i2c_done && (timeout > 0U)) { timeout--; wdt_feed(); }
-    if (0U == timeout) return FSP_ERR_TIMEOUT;
+    if (0U == timeout)
+    {
+        R_IIC_MASTER_Abort(&g_i2c_master0_ctrl);
+        return FSP_ERR_TIMEOUT;
+    }
 
     g_i2c_done = false;
     err = R_IIC_MASTER_Read(&g_i2c_master0_ctrl, buf, len, false);
     if (err != FSP_SUCCESS) return err;
     timeout = I2C_WAIT_TIMEOUT_LOOP;
     while (!g_i2c_done && (timeout > 0U)) { timeout--; wdt_feed(); }
-    if (0U == timeout) return FSP_ERR_TIMEOUT;
+    if (0U == timeout)
+    {
+        R_IIC_MASTER_Abort(&g_i2c_master0_ctrl);
+        return FSP_ERR_TIMEOUT;
+    }
 
     return FSP_SUCCESS;
 }
@@ -384,6 +404,12 @@ static int8_t imu_i2c_recover(void)
     fsp_err_t err;
 
     wdt_feed();
+
+    /* 先屏蔽 IIC 中断，杜绝回调与 Close/Open 并发写句柄 (Open 内部会重新使能) */
+    R_BSP_IrqDisable(g_i2c_master0_cfg.eri_irq);
+    R_BSP_IrqDisable(g_i2c_master0_cfg.txi_irq);
+    R_BSP_IrqDisable(g_i2c_master0_cfg.tei_irq);
+    R_BSP_IrqDisable(g_i2c_master0_cfg.rxi_irq);
 
     /* 1. 中止可能卡住的传输 */
     err = R_IIC_MASTER_Abort(&g_i2c_master0_ctrl);
