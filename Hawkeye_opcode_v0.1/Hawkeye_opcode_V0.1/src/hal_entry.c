@@ -22,11 +22,14 @@
 void HardFault_Handler(void);
 void HardFault_Handler(void)
 {
+    /* 简单标记: 写HardFault标志到SRAM, 下次启动可检测。
+     * 放在最前面且不依赖 UART: HardFault 上下文里 uart9_send_blocking 是
+     * 中断驱动(R_SCI_UART_Write + 等 TXI), TXI 中断被 HardFault(优先级-1)
+     * 屏蔽 → 发不出字, 所以这里不做任何 UART 打印, 只写 SRAM 标记。 */
+    *(volatile uint32_t *)0x20007FE0U = 0x48464155U;  /* "HFAU" */
+
     /* 喂狗: 防止 WDT 在 Flash 操作期间复位 → ECC 损坏 */
     R_WDT_Refresh(&g_wdt0_ctrl);
-
-    /* 简单标记: 写HardFault标志到SRAM, 下次启动可检测 */
-    *(volatile uint32_t *)0x20007FE0U = 0x48464155U;  /* "HFAU" */
 
     /* 软复位: 比 WDT 复位更安全, 不打断 Flash 操作 */
     NVIC_SystemReset();

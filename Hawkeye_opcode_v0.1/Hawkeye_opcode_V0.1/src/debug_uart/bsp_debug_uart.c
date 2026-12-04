@@ -81,6 +81,8 @@ typedef enum
     CMD_GET_CHIPID,         /* AT+CHIPID — 读取 MCU 唯一 ID (128-bit, 16字节) */
     CMD_GET_MAXINFO,        /* AT+MAXINFO — 读取最大占空比/最大电流峰值 */
     CMD_FW_UPDATE,          /* 5 — 进入固件更新模式 */
+    CMD_TRIG_HARDFAULT,     /* AT+HARDFAULT — 故意触发 HardFault 复位 (测试用) */
+    CMD_TRIG_WDT_RESET,     /* AT+WDTRESET — 故意触发看门狗复位 (测试用) */
 } uart_cmd_t;
 
 /* ======================================================================
@@ -130,6 +132,8 @@ static uart_cmd_t get_uart_cmd(char * str)
     if (strncmp(str, "AT+IMUDBG=", 10) == 0)  return CMD_IMU_DEBUG;
     if (strcmp(str, "AT+CHIPID") == 0)       return CMD_GET_CHIPID;
     if (strncmp(str, "AT+MAXINFO", 10) == 0) return CMD_GET_MAXINFO;
+    if (strcmp(str, "AT+HARDFAULT") == 0)    return CMD_TRIG_HARDFAULT;
+    if (strcmp(str, "AT+WDTRESET") == 0)     return CMD_TRIG_WDT_RESET;
     if (strcmp(str, "5") == 0)                    return CMD_FW_UPDATE;
     return CMD_NONE;
 }
@@ -1296,6 +1300,41 @@ void Debug_UART9_ProcessReceivedData(void)
 
             /* Reboot into bootloader */
             NVIC_SystemReset();
+            while (1) { }
+        }
+        break;
+
+        /* ===== 复位测试指令 =====
+         * AT+HARDFAULT — 写 SRAM 标记 + 软复位, 等效 HardFault_Handler 动作
+         * AT+WDTRESET  — 进入不喂狗死循环, 等 WDT 超时硬件复位
+         *
+         * ⚠️ 测试前务必先 AT+LASER=ALL,OFF 关闭激光, 否则复位瞬间
+         *    P913(EN1) 若默认电平/下拉不当可能烧管 (见 HardFault 时序分析) */
+        case CMD_TRIG_HARDFAULT:
+        {
+            uart9_send_blocking("+RESP:TRIG HARDFAULT...\r\n");
+            /* 让 UART 发完再触发, 避免丢字 */
+            for (volatile uint32_t d = 0; d < 50000000000000000000000UL; d++) { __NOP(); }
+
+            /* 非法内存访问触发 HardFault (双保险):
+             * ① 写保留 System 区 0xFFFFFFFF (绝对未映射) → 总线故障
+             * ② 若①没 fault, 跳转到 0xFFFFFFFF 取指 → 取指故障
+             * Cortex-M23 无 BusFault/UsageFault/MemManage, 任何故障直接升级
+             * HardFault → HardFault_Handler (hal_entry.c:23): 写 "HFAU" 标记
+             * + 喂狗 + 软复位。与激光 EMI→I2C 挂死那次完全同源。 */
+            *(volatile uint32_t *)0xFFFFFFFFUL = 0xDEADBEEFUL;   /* 写非法地址 */
+            ((void (*)(void))0xFFFFFFFFUL)();                     /* 跳非法地址取指 */
+
+            /* 终极兜底 (不应执行到这里) */
+            NVIC_SystemReset();
+            while (1) { }
+        }
+        break;
+
+        case CMD_TRIG_WDT_RESET:
+        {
+            uart9_send_blocking("+RESP:TRIG WDT RESET...\r\n");
+            /* 进入不喂狗的死循环, 等 WDT 超时 (timeout=16384/clkdiv=8192, 约数秒) 硬件复位 */
             while (1) { }
         }
         break;
