@@ -34,30 +34,20 @@
  * ----------------------------------------------------------------------- */
 
 /* -----------------------------------------------------------------------
- * P212 复位指示脉冲（非阻塞）
+ * P212 复位指示脉冲（拉高/拉低分离，非阻塞）
  *
- * 检测到 WDT 复位或 HardFault 复位时，拉高 P212 100ms 后拉低，用于外部
- * 硬件指示"本次上电是异常复位"。start 只在检测点拉高 + 启动倒计时，
- * tick 由主循环 1ms 节拍驱动递减，到 0 拉低，不阻塞初始化流程。
+ * 检测到 WDT 复位或 HardFault 复位时，start 立即拉高 P212（不阻塞、不延时）。
+ * 拉低由 hal_entry.c 初始化流程在"约 30ms 后"的锚点调用 stop 完成 —— 中间
+ * 的 I2C/IMU/GPT 初始化照常推进，利用这些既有耗时充当计时，不额外空转。
  * ----------------------------------------------------------------------- */
-static volatile uint16_t g_p212_hold_ms = 0U;
-
 void wdt_reset_pulse_start(void)
 {
     R_IOPORT_PinWrite(&g_ioport_ctrl, BSP_IO_PORT_02_PIN_12, BSP_IO_LEVEL_HIGH);
-    g_p212_hold_ms = 100U;
 }
 
-void wdt_reset_pulse_tick(void)
+void wdt_reset_pulse_stop(void)
 {
-    if (g_p212_hold_ms > 0U)
-    {
-        g_p212_hold_ms--;
-        if (g_p212_hold_ms == 0U)
-        {
-            R_IOPORT_PinWrite(&g_ioport_ctrl, BSP_IO_PORT_02_PIN_12, BSP_IO_LEVEL_LOW);
-        }
-    }
+    R_IOPORT_PinWrite(&g_ioport_ctrl, BSP_IO_PORT_02_PIN_12, BSP_IO_LEVEL_LOW);
 }
 
 /* -----------------------------------------------------------------------

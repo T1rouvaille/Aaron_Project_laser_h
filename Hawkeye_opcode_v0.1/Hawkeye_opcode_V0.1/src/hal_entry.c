@@ -490,8 +490,12 @@ void hal_entry(void)
 
     R_GPT_Start(&g_timer9_ctrl);    /* 1ms 中断 */
 
-    flash_load_all();
+    /* 复位指示脉冲锚点：检测点拉高 P212 后，到这里约经过 30ms 的 I2C/IMU/GPT
+     * 初始化，拉低结束脉冲（非阻塞，无忙等） */
 
+
+    flash_load_all();
+    wdt_reset_pulse_stop();
     /* 掉电抢救：LVD1 监测 3.3V 轨，拔电池时 NMI 写回统计（flash_init 之后才可启用） */
     lvd_powerloss_init();
 
@@ -550,7 +554,6 @@ void hal_entry(void)
             /* ---- 1ms 任务 ---- */
             key_en_delay_task_1ms();
             laser_main_loop_task();
-            wdt_reset_pulse_tick();
 
             /* ---- 10ms 任务 ---- */
             if (++CNT[0] >= PERIOD[0])
