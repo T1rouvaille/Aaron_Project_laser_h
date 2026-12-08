@@ -77,7 +77,7 @@
 #define KEY_DEBOUNCE_MS         (50U)       /* 消抖时间 (ms) */
 #define KEY_LONG_PRESS_MS       (1000U)     /* 长按判定阈值 (ms) */
 #define KEY_ACTIVE_LEVEL        (0U)        /* 按下时电平: 0=低电平有效 */
-#define MOS_DELAY_MS            (50U)       /* MOS 驱动延迟 (ms)，PWM 稳定后再开 EN */  //10U
+#define MOS_DELAY_MS            (10U)       /* MOS 驱动延迟 (ms)，PWM 稳定后再开 EN */
 #define KEY_STARTUP_IGNORE_MS   (300U)      /* 上电后按键屏蔽时间 (ms) */
 
 /* 锁定开关运行时关机确认次数，lock_sw_read() 每 10ms 调用一次
