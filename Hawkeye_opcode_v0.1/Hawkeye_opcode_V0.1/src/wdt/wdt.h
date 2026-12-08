@@ -30,5 +30,16 @@ void wdt_feed(void);
  */
 void wdt_force_reset(const char *reason);
 
+/**
+ * @brief  复位指示脉冲：拉高 P212 并启动 100ms 倒计时（非阻塞）
+ *         检测到 WDT 复位或 HardFault 复位时调用
+ */
+void wdt_reset_pulse_start(void);
+
+/**
+ * @brief  复位指示脉冲节拍：主循环 1ms 任务里调用，倒计时到 0 拉低 P212
+ */
+void wdt_reset_pulse_tick(void);
+
 
 #endif /* WDT_WDT_H_ */

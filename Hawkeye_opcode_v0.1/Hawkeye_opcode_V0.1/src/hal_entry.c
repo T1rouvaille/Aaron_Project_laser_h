@@ -457,6 +457,7 @@ void hal_entry(void)
         {
             uart9_send_blocking("+RESP:LAST=HARDFAULT\r\n");
             *hardfault_mark = 0x00000000U;
+            wdt_reset_pulse_start();
         }
     }
 
@@ -549,6 +550,7 @@ void hal_entry(void)
             /* ---- 1ms 任务 ---- */
             key_en_delay_task_1ms();
             laser_main_loop_task();
+            wdt_reset_pulse_tick();
 
             /* ---- 10ms 任务 ---- */
             if (++CNT[0] >= PERIOD[0])
