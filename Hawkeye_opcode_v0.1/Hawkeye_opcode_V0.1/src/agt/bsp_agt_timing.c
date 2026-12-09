@@ -445,48 +445,6 @@ void laser_current_limit_clear(void)
     }
 }
 
-/* ======================================================================
- *  峰值跟踪: 记录三路 200k PWM 最大占空比 + 最大采样电流到 Flash (Block 3)
- *
- *  峰值单调递增, 采用"峰值突破才落盘"事件驱动:
- *   - 占空比: 严格大于才更新 (整数步进, 无需死区)
- *   - 电流:   10mA 死区, 瞬时值, 每 48ms 采样阶段调用
- *  RAM 比较在微秒级; 仅峰值突破时触发 flash_peak_save
- *  (擦 1KB Block 3 + 写 32B, FRDY 中断异步, 不冻结 GPT9)。
- * ====================================================================== */
-flash_peak_t g_peak;
-
-static void peak_update_duty(void)
-{
-    bool changed = false;
-
-    /* 占空比: duty11=H, duty22=V1, duty00=V2 */
-    if (duty11 > g_peak.max_duty[0]) { g_peak.max_duty[0] = duty11; changed = true; }
-    if (duty22 > g_peak.max_duty[1]) { g_peak.max_duty[1] = duty22; changed = true; }
-    if (duty00 > g_peak.max_duty[2]) { g_peak.max_duty[2] = duty00; changed = true; }
-
-    /* 最小占空比: 小于才更新 (min_duty 初始为哨兵, 首次必更新) */
-    if (duty11 < g_peak.min_duty[0]) { g_peak.min_duty[0] = duty11; changed = true; }
-    if (duty22 < g_peak.min_duty[1]) { g_peak.min_duty[1] = duty22; changed = true; }
-    if (duty00 < g_peak.min_duty[2]) { g_peak.min_duty[2] = duty00; changed = true; }
-
-    if (changed)
-        flash_peak_save(&g_peak);
-}
-
-static void peak_update_current(int32_t iH, int32_t iV1, int32_t iV2)
-{
-    bool changed = false;
-
-    /* 平均电流峰值: 10mA 死区, 每 240ms 调光阶段调用 */
-    if (iH  > g_peak.max_current_ma[0] + 10) { g_peak.max_current_ma[0] = iH;  changed = true; }
-    if (iV1 > g_peak.max_current_ma[1] + 10) { g_peak.max_current_ma[1] = iV1; changed = true; }
-    if (iV2 > g_peak.max_current_ma[2] + 10) { g_peak.max_current_ma[2] = iV2; changed = true; }
-
-    if (changed)
-        flash_peak_save(&g_peak);
-}
-
 void laser_main_loop_task(void)
 {
 
@@ -680,13 +638,6 @@ void laser_main_loop_task(void)
                 wdt_feed();
             }
         }
-
-        /* 每轮调光后更新占空比峰值 (突破才落盘) */
-        peak_update_duty();
-
-        /* 电流峰值: 改用 240ms 平均电流 (g_current_mA), 抗 PWM 开关噪声。
-         * 原 48ms 瞬时值会被 LD 采样点的开关噪声污染, 产生 3.7A 之类的假峰值。 */
-        peak_update_current(g_current_mA[0], g_current_mA[1], g_current_mA[2]);
     }
 
     /* 低温保护已由 ISR 预缩放 + laser_adjust_duty 的 lt_scale_duty 覆盖,

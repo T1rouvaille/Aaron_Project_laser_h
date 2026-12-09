@@ -114,8 +114,6 @@ static void flash_load_all(void)
          *    (每次开机无条件写入, 保证重烧固件但版本未变时也刷新) */
         flash_save_rev_info();
 
-        /* 7. 峰值记录: 恢复上次断电前的最大占空比/最大电流 (Block 3) */
-        flash_peak_load(&g_peak);
     }
     else
     {
