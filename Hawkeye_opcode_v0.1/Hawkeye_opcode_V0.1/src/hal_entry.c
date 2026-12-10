@@ -232,8 +232,20 @@ static int16_t calib_trimmed_mean(int16_t *arr)
 }
 
 /** IMU 校准 + 姿态更新 */
+/* 开机激光恢复完成标志：key_restore_on_boot() 执行后置 true，
+ * 用于把 2.4s 恒高锁定锚定到"开激光"时刻，而非上电时刻。 */
+static bool laser_state_restored = false;
+
 static void imu_calib_posture_task(void)
 {
+    /* 激光未恢复前：保持 UNCAL 且不消耗预热/锁定计数，
+     * 仅空读暖机，把 2.4s 恒高锁定锚定到开激光时刻。 */
+    if (!laser_state_restored)
+    {
+        (void)imu_get_acc(acc);
+        return;
+    }
+
     /* 上电预热: 丢弃前 N 次采样, 等待 MEMS 传感器稳定输出。
      * 期间空读一次, 既加速传感器进入稳态, 又避免把启动阶段的抖动
      * 采进校准偏移或姿态判定。 */
@@ -564,7 +576,6 @@ void hal_entry(void)
                 lock_sw_read();
 
                 /* 上电后延迟 100ms 恢复激光状态 (10ms槽位, 计数10次=100ms) */
-                static bool     laser_state_restored = false;
                 static uint16_t restore_delay_10ms   = 0;
                 if (!laser_state_restored)
                 {
