@@ -467,7 +467,8 @@ void hal_entry(void)
         {
             uart9_send_blocking("+RESP:LAST=HARDFAULT\r\n");
             *hardfault_mark = 0x00000000U;
-            wdt_reset_pulse_start();
+            /* P212 复位指示脉冲暂时禁用：HardFault 复位不再拉高 P212 */
+            //wdt_reset_pulse_start();
         }
     }
 
@@ -575,12 +576,14 @@ void hal_entry(void)
                 key_handle_events();
                 lock_sw_read();
 
-                /* 上电后延迟 100ms 恢复激光状态 (10ms槽位, 计数10次=100ms) */
+                /* 上电后延迟恢复激光状态 (10ms槽位)
+                 *   冷复位(POR/掉电): 100ms (计数10次)
+                 *   热复位(SW/WDT/HardFault): 5s (计数500次), 给激光与负载冷却 */
                 static uint16_t restore_delay_10ms   = 0;
                 if (!laser_state_restored)
                 {
                     restore_delay_10ms++;
-                    if (restore_delay_10ms >= 10)
+                    if (restore_delay_10ms >= (wdt_is_warm_reset() ? 500 : 10))
                     {
                         key_restore_on_boot();
                         laser_state_restored = true;

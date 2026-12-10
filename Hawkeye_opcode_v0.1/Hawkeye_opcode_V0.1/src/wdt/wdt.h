@@ -25,6 +25,12 @@ void wdt_init(void);
 void wdt_feed(void);
 
 /**
+ * @brief  是否为热复位（SW / WDT / IWDT / HardFault）
+ * @return true=热复位（激光恢复延时拉长到 5s），false=冷复位（POR/掉电，100ms）
+ */
+bool wdt_is_warm_reset(void);
+
+/**
  * @brief  主动触发软件复位（打印原因后立即复位）
  * @param  reason  错误描述字符串，可为 NULL
  */

@@ -51,6 +51,21 @@ void wdt_reset_pulse_stop(void)
 }
 
 /* -----------------------------------------------------------------------
+ * 热复位标志（SW/WDT/IWDT/HardFault）
+ *
+ * 上电复位(POR)/掉电复位(LVD)为冷复位；软件复位(SW)、看门狗复位(WDT/IWDT)、
+ * HardFault 复位为热复位。HardFault 经 NVIC_SystemReset 后硬件置 SWRF 位，
+ * 故由 SWRF 分支统一覆盖。hal_entry.c 据此把热复位的激光恢复延时由 100ms
+ * 拉长到 5s，给激光与负载充分冷却时间后再恢复。
+ * ----------------------------------------------------------------------- */
+static bool g_warm_reset = false;
+
+bool wdt_is_warm_reset(void)
+{
+    return g_warm_reset;
+}
+
+/* -----------------------------------------------------------------------
  * 内部：读取并打印复位原因，然后清除寄存器标志
  * ----------------------------------------------------------------------- */
 static void _report_reset_reason(void)
@@ -61,16 +76,20 @@ static void _report_reset_reason(void)
     if (rstsr1 & R_SYSTEM_RSTSR1_WDTRF_Msk)
     {
         uart9_send_blocking("+RESP:RESET=WDT\r\n");
-        wdt_reset_pulse_start();
+        g_warm_reset = true;
+        /* P212 复位指示脉冲暂时禁用：看门狗复位不再拉高 P212 */
+        //wdt_reset_pulse_start();
     }
     else if (rstsr1 & R_SYSTEM_RSTSR1_IWDTRF_Msk)
     {
         uart9_send_blocking("+RESP:RESET=IWDT\r\n");
-        wdt_reset_pulse_start();
+        g_warm_reset = true;
+        //wdt_reset_pulse_start();
     }
     else if (rstsr1 & R_SYSTEM_RSTSR1_SWRF_Msk)
     {
         uart9_send_blocking("+RESP:RESET=SW\r\n");
+        g_warm_reset = true;
     }
     else if (rstsr0 & R_SYSTEM_RSTSR0_PORF_Msk)
     {
