@@ -192,6 +192,12 @@ void uart9_send_blocking(const char *msg)
 }
 void Debug_UART9_ProcessReceivedData(void)
 {
+    /* 最小改动：没有新数据到达时直接返回，避免每 50ms 无条件 memset 清零打断接收 */
+    if (!new_data_ready)
+    {
+        return;
+    }
+    new_data_ready = false;
 
     // ===== 每次进入时，根据三路电压是否都非0动态决定锁定状态 =====
 /*    if (reference_voltage != 0 && reference_voltage1 != 0 && reference_voltage2 != 0)
