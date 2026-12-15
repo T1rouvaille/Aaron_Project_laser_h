@@ -30,7 +30,7 @@ extern volatile int32_t g_current_mA[3];  /* [0]=H [1]=V1 [2]=V2, 单位 mA */
 
 static volatile bool uart_send_complete_flag = true;
 static volatile bool new_data_ready = false;
-static volatile uint32_t data_length = 0;
+static volatile uint16_t rx_len = 0;   /* 行缓冲已累积字节数 */
 #define UART_TX_WAIT_TIMEOUT_LOOP   (5000UL)
 
 typedef struct
@@ -141,8 +141,10 @@ void Debug_UART9_Init(void)
 {
     fsp_err_t err = R_SCI_UART_Open(&g_uart9_ctrl, &g_uart9_cfg);
     assert(FSP_SUCCESS == err);
-    err = R_SCI_UART_Read(&g_uart9_ctrl, (uint8_t *)rx_buffer, RX_BUFFER_SIZE);
-    assert(FSP_SUCCESS == err);
+
+    /* 不预读大缓冲区：Open 后 rx_dest_bytes = 0，每个接收字节以 UART_EVENT_RX_CHAR
+     * 逐字节回调（不自动入缓冲），在 debug_uart9_callback 里累积到 rx_buffer，
+     * 检测到换行才置 new_data_ready。 */
 }
 
 // 串口回调函数
@@ -152,12 +154,18 @@ void debug_uart9_callback(uart_callback_args_t * p_args)
     {
         case UART_EVENT_RX_CHAR:
         {
-/*            char c = p_args->data & 0xFF; // 只取�?8 �?
+            uint8_t c = (uint8_t)(p_args->data & 0xFF);
 
-            // 回显收到的字�?
-            R_SCI_UART_Write(&g_uart9_ctrl, (uint8_t*)&c, 1);*/
-            new_data_ready = true;
-            data_length = RX_BUFFER_SIZE;
+            /* '\r' 或 '\n' 都视为一帧命令结束（兼容 \r / \n / \r\n），其余字节累积到行缓冲 */
+            if (('\n' == c) || ('\r' == c))
+            {
+                new_data_ready = true;
+            }
+            else if (rx_len < RX_BUFFER_SIZE)
+            {
+                /* 溢出保护：缓冲满则丢弃后续字节，避免越界写 */
+                rx_buffer[rx_len++] = c;
+            }
             break;
         }
 
@@ -192,30 +200,25 @@ void uart9_send_blocking(const char *msg)
 }
 void Debug_UART9_ProcessReceivedData(void)
 {
-    /* 最小改动：没有新数据到达时直接返回，避免每 50ms 无条件 memset 清零打断接收 */
+    /* 收到完整一帧（以换行结束）才处理；处理前快照并消费累积的字节 */
     if (!new_data_ready)
     {
         return;
     }
     new_data_ready = false;
 
+    uint16_t len = rx_len;
+    rx_len = 0;
+    memcpy(str_buf, (const char *)rx_buffer, len);
+    str_buf[len] = '\0';
+
     // ===== 每次进入时，根据三路电压是否都非0动态决定锁定状态 =====
 /*    if (reference_voltage != 0 && reference_voltage1 != 0 && reference_voltage2 != 0)
     {
         cfg.locked = true;
     }*/
-    memcpy(str_buf, (const char *)rx_buffer, RX_BUFFER_SIZE);
 
-    /* 去掉尾部回车换行及空格（兼容不同串口工具的差异） */
-    for (uint16_t i = 0; i < RX_BUFFER_SIZE; i++)
-    {
-        if (str_buf[i] == '\r' || str_buf[i] == '\n')
-        {
-            str_buf[i] = '\0';
-            break;
-        }
-    }
-    /* 继续向前扫描，截断所有尾部空白字符 */
+    /* 截断所有尾部空白字符（兼容不同串口工具的差异） */
     {
         int tail = (int)strlen(str_buf) - 1;
         while (tail >= 0 && (str_buf[tail] == ' ' || str_buf[tail] == '\t'))
@@ -1303,8 +1306,7 @@ void Debug_UART9_ProcessReceivedData(void)
         uart9_send_blocking("+RESP:LOCKED\r\n");
     }
 
-    memset((void *)rx_buffer, 0, RX_BUFFER_SIZE);
-    R_SCI_UART_Read(&g_uart9_ctrl, (uint8_t *)rx_buffer, RX_BUFFER_SIZE);
+    /* rx_len 已在处理前清零，下一帧从缓冲头重新累积；无需再 memset 或 re-arm Read */
 }
 
 
