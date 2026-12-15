@@ -685,7 +685,15 @@ void posture_update(int16_t *acc)
     }
 
     /* 目标模式变化时直接切换（已去除防抖） */
-    gAngleMode = targetMode;
+    if (gAngleMode != targetMode)
+    {
+        gAngleMode = targetMode;
+
+        /* 进入新角度档即从头开始：复位所有闪烁/采样计时（与按键路径一致） */
+        clear_flag();
+        laser_mode_4_10deg_reset();
+        laser_mode_10_90deg_reset();
+    }
 }
 #endif /* IIC_IIC_C_ */
 
