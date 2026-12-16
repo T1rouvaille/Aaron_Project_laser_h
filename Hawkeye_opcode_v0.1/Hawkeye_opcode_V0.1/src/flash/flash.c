@@ -938,6 +938,15 @@ uint8_t flash_load_laser_state(void)
 
 fsp_err_t flash_clear_all(void)
 {
+    /* 先擦除校准/参考电压备份区 A/B（必须先于主区）：备份是 load 的
+     * 第一优先级(权威)，先让它失效才能切断旧校准的"权威来源"。
+     * 若按相反顺序（先擦主区）掉电，会出现"主区已空 + 备份残留旧值"
+     * 的窗口，开机 load 优先读备份 → 旧校准复活。 */
+    wdt_feed();
+    R_FLASH_LP_Erase(&g_flash0_ctrl, FLASH_BACKUP_A_ADDR, 1U);
+    wdt_feed();
+    R_FLASH_LP_Erase(&g_flash0_ctrl, FLASH_BACKUP_B_ADDR, 1U);
+
     memset(g_flash_buf, 0xFF, FLASH_TOTAL_SIZE);
     fsp_err_t err = flash_buf_flush();
 
