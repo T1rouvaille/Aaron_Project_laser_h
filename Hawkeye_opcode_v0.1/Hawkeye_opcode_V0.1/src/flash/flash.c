@@ -388,7 +388,7 @@ fsp_err_t flash_init(void)
 /* ======================================================================
  *  校准数据（MEMS 偏移 → Offset 段 @256/258/260, int16）
  * ====================================================================== */
-fsp_err_t flash_save_calibration(int16_t ox, int16_t oy, int16_t oz)
+fsp_err_t flash_save_calibration(int16_t ox, int16_t oy, int16_t oz, int16_t temp)
 {
     flash_buf_load();
     flash_buf_prepare_datalog();
@@ -396,6 +396,9 @@ fsp_err_t flash_save_calibration(int16_t ox, int16_t oy, int16_t oz)
     buf_w16(g_flash_buf, FLASH_OFFSET_MEMS_X, (uint16_t)ox);
     buf_w16(g_flash_buf, FLASH_OFFSET_MEMS_Y, (uint16_t)oy);
     buf_w16(g_flash_buf, FLASH_OFFSET_MEMS_Z, (uint16_t)oz);
+
+    /* 校准时刻温度 (int16 raw LSB): 与校准值同一次 flush 原子落盘, 供温漂补偿基准 */
+    buf_w16(g_flash_buf, FLASH_OFFSET_CALIB_TEMP, (uint16_t)temp);
 
     /* MEMS Reset Count +1（读-改-写 @262，每完成一次校准递增） */
     uint32_t reset_cnt = buf_r32(g_flash_buf, FLASH_OFFSET_MEMS_RESET) + 1U;
@@ -436,8 +439,11 @@ fsp_err_t flash_save_mems_model(const char *model)
     return flash_buf_flush();
 }
 
-fsp_err_t flash_load_calibration(int16_t *ox, int16_t *oy, int16_t *oz)
+fsp_err_t flash_load_calibration(int16_t *ox, int16_t *oy, int16_t *oz, int16_t *temp)
 {
+    /* 校准温度默认 0x7FFF = 未校准(不补偿) */
+    *temp = 0x7FFF;
+
     /* 优先读备份区（权威）：断电/魔数损坏导致主 datalog 校准丢失时自动恢复 */
     flash_backup_t bk;
     if (flash_backup_load(&bk))
@@ -445,16 +451,24 @@ fsp_err_t flash_load_calibration(int16_t *ox, int16_t *oy, int16_t *oz)
         *ox = bk.calib_x;
         *oy = bk.calib_y;
         *oz = bk.calib_z;
-        return FSP_SUCCESS;
+    }
+    else
+    {
+        /* 无有效备份（升级前旧数据）：回退主 datalog */
+        if (!flash_datalog_valid())
+            return FSP_ERR_NOT_INITIALIZED;
+
+        *ox = (int16_t)flash_rd16(FLASH_OFFSET_MEMS_X);
+        *oy = (int16_t)flash_rd16(FLASH_OFFSET_MEMS_Y);
+        *oz = (int16_t)flash_rd16(FLASH_OFFSET_MEMS_Z);
     }
 
-    /* 无有效备份（升级前旧数据）：回退主 datalog */
-    if (!flash_datalog_valid())
-        return FSP_ERR_NOT_INITIALIZED;
+    /* 校准时刻温度存主 datalog @8, 以 MEMS Reset Count(@262)>0 判有效 */
+    if (flash_datalog_valid() && flash_rd32(FLASH_OFFSET_MEMS_RESET) > 0U)
+    {
+        *temp = (int16_t)flash_rd16(FLASH_OFFSET_CALIB_TEMP);
+    }
 
-    *ox = (int16_t)flash_rd16(FLASH_OFFSET_MEMS_X);
-    *oy = (int16_t)flash_rd16(FLASH_OFFSET_MEMS_Y);
-    *oz = (int16_t)flash_rd16(FLASH_OFFSET_MEMS_Z);
     return FSP_SUCCESS;
 }
 

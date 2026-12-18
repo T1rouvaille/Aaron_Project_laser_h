@@ -27,7 +27,9 @@
  *   offset   大小   字段（Stepper 标准）          Hawkeye 映射
  *  -------------------------------------------------------------------
  *   0        4      Header magic（格式标识）
- *   4        8      保留（原校准 X/Y/Z 已移至 252）
+ *   4        4      Total Run 设备总运行时长 (uint32)
+ *   8        2      校准时刻温度 TMP raw (int16, 温漂补偿基准)
+ *   10       2      保留
  *   12       4      校准请求 flag（UBOX 写入, 固定不可移动）
  *   16       8      保留
  *   24..51   28     Protection[14] (uint16×14)    关机原因 → 对应字段
@@ -104,6 +106,7 @@ typedef struct
 
 #define FLASH_OFFSET_HDR_MAGIC   (0U)             /* 头部格式标识 */
 #define FLASH_OFFSET_HDR_TOTAL_RUN (4U)           /* 设备总运行时长 total_run_s (uint32) */
+#define FLASH_OFFSET_CALIB_TEMP  (8U)             /* 校准时刻温度 TMP raw (int16), 温漂补偿基准 */
 
 /* ======================================================================
  *  Protection 段 (offset 24..51, uint16 × 14) — Stepper 标准保护/关机计数
@@ -361,8 +364,8 @@ typedef struct
 
 fsp_err_t flash_init(void);
 
-fsp_err_t flash_save_calibration(int16_t ox, int16_t oy, int16_t oz);
-fsp_err_t flash_load_calibration(int16_t *ox, int16_t *oy, int16_t *oz);
+fsp_err_t flash_save_calibration(int16_t ox, int16_t oy, int16_t oz, int16_t temp);
+fsp_err_t flash_load_calibration(int16_t *ox, int16_t *oy, int16_t *oz, int16_t *temp);
 
 /**
  * @brief 写入 MEMS 型号字符串到 Offset 段 @266 (uint8[8])

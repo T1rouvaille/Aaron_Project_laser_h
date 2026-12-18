@@ -47,6 +47,8 @@ extern volatile bool g_calib_laser_on;      /* 当前闪烁相位: true=亮, fal
 //---------calibration---------
 
 extern int16_t imu_offset[3];
+extern int16_t g_calib_temp;         /* 校准时刻 TMP raw, 供温漂补偿 (方案 A) */
+extern int32_t g_posture_yz_angle;   /* 滑动平均后的 YZ 倾角, 供调试打印 */
 void IIM42351_calibration(void);
 
 
@@ -86,9 +88,13 @@ int8_t IIM42351_getAcc(int16_t* acc);
 /* 统一 IMU 接口: 自动检测 IIM42351/ICM40608/LSM6DSOTR */
 int8_t imu_init(uint8_t highSampleRate);
 int8_t imu_get_acc(int16_t* acc);
+int8_t imu_get_temp(int16_t* temp);   /* 读温度寄存器原始值 (16-bit 有符号) */
 
 /* 返回当前检测到的 IMU 型号字符串 (≤8 字节, 供 datalog MEMS Model 字段使用) */
 const char *imu_get_sensor_model(void);
+
+/* 返回当前检测到的 IMU 传感器类型 (供温漂补偿按传感器选系数) */
+imu_sensor_t imu_get_sensor(void);
 
 /* IMU 角度调试打印开关: AT+IMUDBG=1 开启, AT+IMUDBG=0 关闭 */
 extern volatile bool g_imu_debug_enabled;

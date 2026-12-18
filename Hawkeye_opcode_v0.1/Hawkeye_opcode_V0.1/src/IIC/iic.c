@@ -32,6 +32,8 @@ volatile bool g_calib_laser_on = false;     /* 当前闪烁相位 */
 volatile angle_mode_t gAngleMode = ANGLE_MODE_UNCAL;
 
 /* IIM42351 寄存器地址 */
+#define MPUREG_TEMP_DATA1        0x1D   /* 温度高字节 TEMP_DATA[15:8] */
+#define MPUREG_TEMP_DATA0        0x1E   /* 温度低字节 TEMP_DATA[7:0]  */
 #define MPUREG_ACCEL_DATA_X1_H   0x1F
 #define MPUREG_ACCEL_CONFIG0     0x50
 #define MPUREG_PWR_MGMT_0        0x4E
@@ -46,6 +48,8 @@ volatile angle_mode_t gAngleMode = ANGLE_MODE_UNCAL;
 #define LSM6DSO_CTRL2_G          0x11   /* 陀螺仪控制 (本应用关闭) */
 #define LSM6DSO_CTRL3_C          0x12   /* 主控制: BDU, IF_INC, SW_RESET 等 */
 #define LSM6DSO_CTRL6_C          0x15   /* 加速度计功耗模式: XL_HM_MODE */
+#define LSM6DSO_OUT_TEMP_L       0x20   /* 温度低字节 */
+#define LSM6DSO_OUT_TEMP_H       0x21   /* 温度高字节 */
 #define LSM6DSO_OUTX_L_A         0x28   /* 加速度 X 低字节 (Little Endian) */
 
 /* LSM6DSOTR CTRL1_XL 配置位 (ODR_XL[3:0], 高性能模式 XL_HM_MODE=0) */
@@ -80,6 +84,7 @@ static volatile bool g_i2c_done = false;
 #define I2C_WAIT_TIMEOUT_LOOP   (30000UL)
 
 int16_t imu_offset[3] = {0, 0, 0};
+int16_t g_calib_temp = 0x7FFF;   /* 校准时刻 TMP raw; 0x7FFF=尚未校准过(不做温漂补偿) */
 static imu_sensor_t g_imu_sensor = IMU_SENSOR_NONE;  /* 当前检测到的传感器类型 */
 
 /* ========== I2C 复位恢复 ========== */
@@ -354,6 +359,58 @@ int8_t IIM42351_getAcc(int16_t* acc)
     return 0;
 }
 
+/* ========== IIM42351/ICM40608 读温度 (大端: TEMP_DATA1 高字节在前) ========== */
+static int8_t IIM42351_getTemp(int16_t *temp)
+{
+    uint8_t buf[2];
+    fsp_err_t err;
+
+    err = iim42351_read_bytes(MPUREG_TEMP_DATA1, buf, 2);
+    if (err != FSP_SUCCESS)
+    {
+        *temp = 0;
+        return -1;
+    }
+
+    *temp = (int16_t)((buf[0] << 8) | buf[1]);   /* TEMP_DATA1=高, TEMP_DATA0=低 */
+    return 0;
+}
+
+/* ========== LSM6DSOTR 读温度 (小端: OUT_TEMP_L 低字节在前) ========== */
+static int8_t lsm6dsotr_get_temp(int16_t *temp)
+{
+    uint8_t buf[2];
+    fsp_err_t err;
+
+    err = iim42351_read_bytes(LSM6DSO_OUT_TEMP_L, buf, 2);
+    if (err != FSP_SUCCESS)
+    {
+        *temp = 0;
+        return -1;
+    }
+
+    *temp = (int16_t)((buf[1] << 8) | buf[0]);   /* OUT_TEMP_H=高, OUT_TEMP_L=低 */
+    return 0;
+}
+
+/* ========== 统一读温度 (根据传感器类型分发) ========== */
+int8_t imu_get_temp(int16_t *temp)
+{
+    if (g_imu_sensor == IMU_SENSOR_NONE)
+    {
+        *temp = 0;
+        return -1;
+    }
+    else if (g_imu_sensor == IMU_SENSOR_LSM6DSOTR)
+    {
+        return lsm6dsotr_get_temp(temp);
+    }
+    else
+    {
+        return IIM42351_getTemp(temp);
+    }
+}
+
 /* ========== 统一 IMU 初始化: 自动检测传感器类型 ========== */
 int8_t imu_init(uint8_t highSampleRate)
 {
@@ -396,6 +453,12 @@ const char *imu_get_sensor_model(void)
         case IMU_SENSOR_LSM6DSOTR: return "LSM6DSO";  /* 8 字节字段, TR 为订购后缀 */
         default:                   return "IIM42351";
     }
+}
+
+/* 返回当前检测到的 IMU 传感器类型 (供温漂补偿按传感器选系数) */
+imu_sensor_t imu_get_sensor(void)
+{
+    return g_imu_sensor;
 }
 
 /* ========== I2C 复位恢复: Abort + Close + Open + 重检测传感器 ========== */
@@ -532,7 +595,10 @@ void IIM42351_calibration(void)
     uart9_send_blocking(msg);
     wdt_feed();
 
-    flash_save_calibration(imu_offset[0], imu_offset[1], imu_offset[2]);
+    /* 记录校准时刻温度, 供正常模式温漂补偿 (方案 A) 使用 */
+    imu_get_temp(&g_calib_temp);
+
+    flash_save_calibration(imu_offset[0], imu_offset[1], imu_offset[2], g_calib_temp);
     wdt_feed();
 }
 
@@ -559,6 +625,9 @@ static int32_t posture_ma_buf[POSTURE_MA_WINDOW];
 static uint8_t posture_ma_idx  = 0;
 static uint8_t posture_ma_fill = 0;
 static int32_t posture_ma_sum  = 0;
+
+/* 滑动平均后的 YZ 倾角 (最终判定值), 暴露给调试打印 AT+IMUDBG=1 使用 */
+int32_t g_posture_yz_angle = 0;
 
 static int32_t posture_ma_filter(int32_t sample)
 {
@@ -602,6 +671,7 @@ void posture_update(int16_t *acc)
     unsigned int isUpright = (x_val > 0) ? 1U : 0U;
 
     int32_t YZ_angle = posture_ma_filter((y_val > z_val) ? y_val : z_val);
+    g_posture_yz_angle = YZ_angle;   /* 暴露滑动平均后的最终判定倾角, 供调试打印 */
 
     angle_mode_t targetMode = gAngleMode;  // 目标模式
 

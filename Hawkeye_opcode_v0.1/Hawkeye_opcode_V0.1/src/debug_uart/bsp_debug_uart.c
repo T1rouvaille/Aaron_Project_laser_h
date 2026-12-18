@@ -444,7 +444,8 @@ void Debug_UART9_ProcessReceivedData(void)
         case CMD_GET_CALIB:
         {
             int16_t ox, oy, oz;
-            if (flash_load_calibration(&ox, &oy, &oz) == FSP_SUCCESS)
+            int16_t calib_temp;   /* 仅满足新签名, 此命令不显示 */
+            if (flash_load_calibration(&ox, &oy, &oz, &calib_temp) == FSP_SUCCESS)
             {
                 char msg[64];
                 sprintf(msg, "+RESP:CALIB X=%d Y=%d Z=%d\r\n", ox, oy, oz);

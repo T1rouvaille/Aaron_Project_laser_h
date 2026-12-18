@@ -67,9 +67,9 @@ static void flash_load_all(void)
 {
     if (flash_init() == FSP_SUCCESS)
     {
-        /* 1. IMU 校准数据 */
+        /* 1. IMU 校准数据 + 校准时刻温度 (温漂补偿基准) */
         int16_t ox, oy, oz;
-        if (flash_load_calibration(&ox, &oy, &oz) == FSP_SUCCESS)
+        if (flash_load_calibration(&ox, &oy, &oz, &g_calib_temp) == FSP_SUCCESS)
         {
             imu_offset[0] = ox;
             imu_offset[1] = oy;
@@ -236,6 +236,24 @@ static int16_t calib_trimmed_mean(int16_t *arr)
  * 用于把 2.4s 恒高锁定锚定到"开激光"时刻，而非上电时刻。 */
 static bool laser_state_restored = false;
 
+/* ===== 方案 3: Y/Z 轴中值滤波 (抗激光 PWM 的 EMI 尖峰) =====
+ * EMI 会在 Y/Z 加速度上叠加 ±30 LSB 的瞬时尖峰, 经 max(|Y|,|Z|) 后被放大成姿态漂移。
+ * 中值滤波取最近 3 个样本的中位数, 对单个野值完全免疫 (野值不会进入输出)。
+ * 仅过滤 Y/Z; x 轴不过滤 (倒置是激光安全边界, 必须即时响应)。 */
+static int16_t median3(int16_t a, int16_t b, int16_t c)
+{
+    int16_t t;
+    if (a > b) { t = a; a = b; b = t; }
+    if (b > c) { t = b; b = c; c = t; }
+    if (a > b) { t = a; a = b; b = t; }
+    return b;
+}
+
+static int16_t g_filt_y[3] = {0, 0, 0};
+static int16_t g_filt_z[3] = {0, 0, 0};
+static uint8_t g_filt_idx  = 0;
+static uint8_t g_filt_fill = 0;
+
 static void imu_calib_posture_task(void)
 {
     /* 激光未恢复前：保持 UNCAL 且不消耗预热/锁定计数，
@@ -333,7 +351,8 @@ static void imu_calib_posture_task(void)
                         imu_offset[0], imu_offset[1], imu_offset[2]);
                 uart9_send_blocking(msg);
                 wdt_feed();
-                flash_save_calibration(imu_offset[0], imu_offset[1], imu_offset[2]);
+                imu_get_temp(&g_calib_temp);   /* 记录校准时刻温度 (方案A 温补基准) */
+                flash_save_calibration(imu_offset[0], imu_offset[1], imu_offset[2], g_calib_temp);
             }
         }
         else
@@ -360,19 +379,59 @@ static void imu_calib_posture_task(void)
             int16_t raw_y = acc[1];
             int16_t raw_z = acc[2];
 
-            acc[1] -= imu_offset[1];
+            acc[1] = (int16_t)(acc[1] - imu_offset[1]);
             acc[2] = (int16_t)(acc[2] - imu_offset[2] + IMU_Z_OFFSET_COMP);
+
+            /* 方案 3: Y/Z 轴中值滤波抗 EMI 尖峰。
+             * 前 2 个样本 (fill<3) 原样透传, 填满后输出中位数。 */
+            g_filt_y[g_filt_idx] = acc[1];
+            g_filt_z[g_filt_idx] = acc[2];
+            g_filt_idx = (uint8_t)((g_filt_idx + 1U) % 3U);
+            if (g_filt_fill < 3U)
+                g_filt_fill++;
+            if (g_filt_fill >= 3U)
+            {
+                acc[1] = median3(g_filt_y[0], g_filt_y[1], g_filt_y[2]);
+                acc[2] = median3(g_filt_z[0], g_filt_z[1], g_filt_z[2]);
+            }
+
+            /* 方案 A: 温度零偏漂移补偿 (在中值滤波后的干净数据上修正 Z 零偏)。
+             * Z 零偏随温度漂移约 -0.11 LSB/TMP, 用校准时刻温度作基准线性修正。 */
+            if (g_calib_temp != 0x7FFF)
+            {
+                int16_t temp_now = 0;
+                imu_get_temp(&temp_now);
+                int32_t dtmp = (int32_t)temp_now - (int32_t)g_calib_temp;
+                acc[2] = (int16_t)(acc[2] + (int16_t)(dtmp * TEMP_COMP_Z_X1000_ST / 1000));
+            }
+
+            /* 开激光应力阶跃补偿 (固定抬升, 与温度无关)。
+             * 校准在 H 闪烁(半热)态采样, 持续亮(全热)态零偏更负约 40 LSB,
+             * 激光开启时固定抬升抵消该应力阶跃。 */
+            if (gLaserOn[0] || gLaserOn[1] || gLaserOn[2])
+                acc[2] = (int16_t)(acc[2] + LASER_STRESS_Z_BIAS);
+
             posture_update(acc);
 
             if (g_imu_debug_enabled)
             {
-                /* AT+IMUDBG=1: 每 50ms 打印原始/校准后加速度 + 角度模式 */
-                char msg[96];
-                sprintf(msg, "+IMU:RAW=%d,%d,%d CAL=%d,%d,%d MODE=%d\r\n",
-                        raw_x, raw_y, raw_z,
-                        acc[0], acc[1], acc[2],
-                        (int)gAngleMode);
-                uart9_send_blocking(msg);
+                /* AT+IMUDBG=1: 8 次有效采样打印一次(约 400ms), 避免串口刷屏 */
+                static uint8_t dbg_div = 0;
+                if (++dbg_div >= 8U)
+                {
+                    dbg_div = 0;
+                    int16_t temp_raw = 0;
+                    imu_get_temp(&temp_raw);
+                    char msg[160];
+                    sprintf(msg, "+IMU:RAW=%d,%d,%d CAL=%d,%d,%d YZ=%d TMP=%d NTC=%d MODE=%d\r\n",
+                            raw_x, raw_y, raw_z,
+                            acc[0], acc[1], acc[2],
+                            (int)g_posture_yz_angle,
+                            (int)temp_raw,
+                            (int)Read_ADC_Voltage_Value_NTC(),
+                            (int)gAngleMode);
+                    uart9_send_blocking(msg);
+                }
             }
         }
     }
