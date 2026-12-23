@@ -395,21 +395,19 @@ static void imu_calib_posture_task(void)
                 acc[2] = median3(g_filt_z[0], g_filt_z[1], g_filt_z[2]);
             }
 
-            /* 方案 A: 温度零偏漂移补偿 (在中值滤波后的干净数据上修正 Z 零偏)。
-             * Z 零偏随温度漂移约 -0.11 LSB/TMP, 用校准时刻温度作基准线性修正。 */
-            if (g_calib_temp != 0x7FFF)
-            {
-                int16_t temp_now = 0;
-                imu_get_temp(&temp_now);
-                int32_t dtmp = (int32_t)temp_now - (int32_t)g_calib_temp;
-                acc[2] = (int16_t)(acc[2] + (int16_t)(dtmp * TEMP_COMP_Z_X1000_ST / 1000));
-            }
-
-            /* 开激光应力阶跃补偿 (固定抬升, 与温度无关)。
-             * 校准在 H 闪烁(半热)态采样, 持续亮(全热)态零偏更负约 40 LSB,
-             * 激光开启时固定抬升抵消该应力阶跃。 */
-            if (gLaserOn[0] || gLaserOn[1] || gLaserOn[2])
-                acc[2] = (int16_t)(acc[2] + LASER_STRESS_Z_BIAS);
+            /* ===== 方案 A 暂缓 (2026-12-21): 温度补偿 + 应力补偿整体注释掉 =====
+             * [原逻辑备份]
+             * 温度零偏漂移补偿:
+             * if (g_calib_temp != 0x7FFF) {
+             *     int16_t temp_now = 0;
+             *     imu_get_temp(&temp_now);
+             *     int32_t dtmp = (int32_t)temp_now - (int32_t)g_calib_temp;
+             *     acc[2] = (int16_t)(acc[2] + (int16_t)(dtmp * TEMP_COMP_Z_X1000_ST / 1000));
+             * }
+             * 开激光应力阶跃补偿:
+             * if (gLaserOn[0] || gLaserOn[1] || gLaserOn[2])
+             *     acc[2] = (int16_t)(acc[2] + LASER_STRESS_Z_BIAS);
+             */
 
             posture_update(acc);
 
